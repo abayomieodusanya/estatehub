@@ -115,35 +115,43 @@ with tab1:
     else:
         wa_host = "wa" + ".me"
         gdrive_host = "drive.google" + ".com"
-        for _, row in products_df.iterrows():
-            with st.container(border=True):
-                if p_media and pd.notna(row[p_media]):
-                    media_items = extract_drive_ids(str(row[p_media]))
-                    if media_items:
-                        img_urls = [fid if fid.startswith("http") else f"https://{gdrive_host}/thumbnail?id={fid}&sz=w1000" for fid, _ in media_items]
+        rows_list = list(products_df.iterrows())
+        for start_idx in range(0, len(rows_list), 4):
+            grid_cols = st.columns(4)
+            for col_idx, (_, row) in enumerate(rows_list[start_idx:start_idx + 4]):
+                with grid_cols[col_idx]:
+                    with st.container(border=True):
+                        if p_media and pd.notna(row[p_media]) and str(row[p_media]).strip():
+                            media_items = extract_drive_ids(str(row[p_media]))
+                            if media_items:
+                                img_urls = [fid if fid.startswith("http") else f"https://{gdrive_host}/thumbnail?id={fid}&sz=w1000" for fid, _ in media_items]
+                                first_media = img_urls[0]
+                                if any(first_media.lower().endswith(ext) for ext in [".mp4", ".mov", ".webm"]):
+                                    st.video(first_media)
+                                else:
+                                    st.image(first_media, use_container_width=True)
+                                if len(media_items) > 1 or any(u.lower().endswith((".mp4", ".mov", ".webm")) for u in img_urls):
+                                    with st.expander(f"📸 All Media ({len(media_items)})"):
+                                        for m_idx, (disp_u, orig_link) in enumerate(media_items, 1):
+                                            if disp_u != first_media and not any(disp_u.lower().endswith(ext) for ext in [".mp4", ".mov", ".webm"]):
+                                                st.image(disp_u, use_container_width=True)
+                                            st.markdown(f"[Open File {m_idx}]({orig_link})")
+                        item_title = row[p_item] if p_item and pd.notna(row[p_item]) else "Item"
+                        item_price = row[p_price] if p_price and pd.notna(row[p_price]) else ""
+                        st.markdown(f"#### {item_title}")
+                        st.markdown(f"**₦{item_price}**")
+                        estate_val = row[p_estate] if p_estate and pd.notna(row[p_estate]) else "N/A"
+                        cat_val = row[p_cat] if p_cat and pd.notna(row[p_cat]) else "General"
+                        seller_val = row[p_seller] if p_seller and pd.notna(row[p_seller]) else "Neighbor"
+                        st.caption(f"📍 {estate_val} • 🏷️ {cat_val} • 👤 {seller_val}")
+                        if p_desc and pd.notna(row[p_desc]) and str(row[p_desc]).strip():
+                            st.write(str(row[p_desc]))
+                        if p_phone and pd.notna(row[p_phone]) and str(row[p_phone]).strip():
+                            phone = str(row[p_phone]).replace("+", "").replace(".0", "").replace(" ", "").strip()
+                            if phone.startswith("0") and len(phone) == 11:
+                                phone = "234" + phone[1:]
+                            st.link_button("💬 Chat on WhatsApp", f"https://{wa_host}/{phone}", use_container_width=True)
 
-                        cols = st.columns(min(len(img_urls), 3))
-                        for idx, img_url in enumerate(img_urls):
-                            with cols[idx % 3]:
-                                st.image(img_url, use_container_width=True)
-                        with st.expander("🎬 View Full Photos / Video Links"):
-                            for idx, (_, orig_link) in enumerate(media_items, 1):
-                                st.markdown(f"[Open File {idx} on Google Drive]({orig_link})")
-                item_title = row[p_item] if p_item and pd.notna(row[p_item]) else "Item"
-                item_price = row[p_price] if p_price and pd.notna(row[p_price]) else ""
-                st.subheader(f"{item_title} — ₦{item_price}")
-                estate_val = row[p_estate] if p_estate and pd.notna(row[p_estate]) else "N/A"
-                cat_val = row[p_cat] if p_cat and pd.notna(row[p_cat]) else "General"
-                seller_val = row[p_seller] if p_seller and pd.notna(row[p_seller]) else "Neighbor"
-                st.write(f"**Estate:** {estate_val} | **Category:** {cat_val} | **Seller:** {seller_val}")
-                if p_desc and pd.notna(row[p_desc]):
-                    st.write(str(row[p_desc]))
-                if p_phone and pd.notna(row[p_phone]):
-                    phone = str(row[p_phone]).replace("+", "").replace(".0", "").replace(" ", "").strip()
-                    if phone.startswith("0") and len(phone) == 11:
-                        phone = "234" + phone[1:]
-                    st.link_button("💬 Chat with Seller on WhatsApp", f"https://{wa_host}/{phone}")
-with tab2:
     st.header("Trusted Artisans & Technicians")
     s_type = find_col(services_df, ["service", "category", "skill"])
     s_prov = find_col(services_df, ["provider", "name"])
@@ -187,73 +195,3 @@ with tab3:
     gc, drive_service = get_google_clients()
     folder_id = st.secrets.get("DRIVE_FOLDER_ID", "")
     if not gc or not drive_service or not folder_id:
-        st.warning("Bulk Uploader is currently offline (Admin: configure Service Account & DRIVE_FOLDER_ID in Secrets).")
-    else:
-        with st.container(border=True):
-            st.subheader("1. Vendor Information")
-            v_col1, v_col2, v_col3 = st.columns(3)
-            with v_col1:
-                v_estate = st.text_input("Estate Name / Street*", placeholder="e.g. Harmony Estate")
-            with v_col2:
-                v_seller = st.text_input("Your Name / Store Name*", placeholder="e.g. Tolu Fashion")
-            with v_col3:
-                v_phone = st.text_input("WhatsApp Number*", placeholder="e.g. 2348012345678")
-            num_items = st.number_input("How many items do you want to upload right now?", min_value=1, max_value=30, value=3, step=1)
-            st.subheader("2. Add Your Items & Individual Prices")
-            items_to_submit = []
-            for i in range(int(num_items)):
-                with st.expander(f"Item #{i + 1}", expanded=(i < 3)):
-                    c1, c2, c3 = st.columns([2, 1.5, 1])
-                    with c1:
-                        i_name = st.text_input("Item Name*", key=f"name_{i}", placeholder="e.g. Nike Air Sneakers")
-                    with c2:
-                        i_cat = st.selectbox("Category*", CATEGORIES, index=4, key=f"cat_{i}")
-                    with c3:
-                        i_price = st.text_input("Price (₦)*", key=f"price_{i}", placeholder="e.g. 25000")
-                    i_desc = st.text_input("Description / Sizes / Colors", key=f"desc_{i}", placeholder="e.g. Sizes 40-44 available")
-                    i_photos = st.file_uploader("Upload Photo(s) or Short Video", type=["png", "jpg", "jpeg", "webp", "mp4", "mov"], accept_multiple_files=True, key=f"photo_{i}")
-                    items_to_submit.append((i_name, i_cat, i_price, i_desc, i_photos))
-            if st.button("🚀 Publish All Items Now", type="primary", use_container_width=True):
-                if not v_estate.strip() or not v_seller.strip() or not v_phone.strip():
-                    st.error("Please fill in your Estate Name, Seller Name, and WhatsApp Number at the top.")
-                else:
-                    valid_items = [it for it in items_to_submit if it[0].strip() and it[2].strip()]
-                    if not valid_items:
-                        st.error("Please enter at least one item's Name and Price.")
-                    else:
-                        progress = st.progress(0, text="Uploading your catalog...")
-                        sheet = gc.open_by_key(SHEET_ID).worksheet("Products")
-                        headers = sheet.row_values(1)
-                        for idx, (i_name, i_cat, i_price, i_desc, i_photos) in enumerate(valid_items):
-                            uploaded_links = []
-                            for f in i_photos:
-                                link = upload_file_to_drive(drive_service, f, folder_id)
-                                uploaded_links.append(link)
-                            media_str = ", ".join(uploaded_links)
-                            new_row = []
-                            for h in headers:
-                                hl = h.lower()
-                                if "timestamp" in hl:
-                                    new_row.append(datetime.now().strftime("%m/%d/%Y %H:%M:%S"))
-                                elif "estate" in hl:
-                                    new_row.append(v_estate.strip())
-                                elif "photo" in hl or "video" in hl or "image" in hl or "file" in hl:
-                                    new_row.append(media_str)
-                                elif "item" in hl:
-                                    new_row.append(i_name.strip())
-                                elif "category" in hl:
-                                    new_row.append(i_cat)
-                                elif "price" in hl:
-                                    new_row.append(i_price.strip())
-                                elif "seller" in hl:
-                                    new_row.append(v_seller.strip())
-                                elif "whatsapp" in hl or "phone" in hl or "number" in hl:
-                                    new_row.append(v_phone.strip())
-                                elif "desc" in hl or "detail" in hl:
-                                    new_row.append(i_desc.strip())
-                                else:
-                                    new_row.append("")
-                            sheet.append_row(new_row, value_input_option="USER_ENTERED")
-                            progress.progress((idx + 1) / len(valid_items), text=f"Published {idx + 1} of {len(valid_items)} items...")
-                        st.cache_data.clear()
-                        st.success(f"🎉 {len(valid_items)} item(s) published live to EstateHub! Switch to '🛒 Buy Products' to view them.")
