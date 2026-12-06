@@ -194,4 +194,4 @@ with tab3:
     st.caption("Selling 5, 10, or 30 items with different prices? Enter your info once and upload all your items together!")
     gc, drive_service = get_google_clients()
     folder_id = st.secrets.get("DRIVE_FOLDER_ID", "")
-    if not gc or not drive_service or not folder_id:
+    
