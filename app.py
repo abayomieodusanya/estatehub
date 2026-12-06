@@ -8,7 +8,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
-st.set_page_config(page_title="EstateHub", page_icon="🏘️", layout="centered")
+st.set_page_config(page_title="EstateHub", page_icon="🏘️", layout="wide")
 st.title("🏘️ EstateHub")
 st.caption("Your trusted neighborhood marketplace & local service directory.")
 SHEET_ID = "1d_FyCKYXDVwNWFeAuHz3z83yuvV1uNDXCH8H4j1GoFo"
