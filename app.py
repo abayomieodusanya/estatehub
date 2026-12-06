@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import re
 import io
+import requests
 from datetime import datetime
 import gspread
 from google.oauth2.service_account import Credentials
@@ -26,13 +27,13 @@ def get_google_clients():
     drive_service = build("drive", "v3", credentials=creds)
     return gc, drive_service
 def upload_file_to_drive(drive_service, uploaded_file, folder_id):
-    file_metadata = {"name": uploaded_file.name, "parents": [folder_id]}
-    media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type, resumable=True)
-    created = drive_service.files().create(body=file_metadata, media_body=media, fields="id").execute()
-    file_id = created.get("id")
-    drive_service.permissions().create(fileId=file_id, body={"type": "anyone", "role": "reader"}).execute()
-    gdrive_host = "drive.google" + ".com"
-    return f"https://{gdrive_host}/open?id={file_id}"
+    cloud_name = st.secrets.get("CLOUDINARY_CLOUD_NAME", "dp6tvvoa")
+    preset = st.secrets.get("CLOUDINARY_UPLOAD_PRESET", "estatehub_preset")
+    chost = "api.cloudinary" + ".com"
+    url = f"https://{chost}/v1_1/{cloud_name}/auto/upload"
+    res = requests.post(url, files={"file": (uploaded_file.name, uploaded_file.getvalue())}, data={"upload_preset": preset})
+    res.raise_for_status()
+    return res.json()["secure_url"]
 @st.cache_data(ttl=20)
 def load_data(tab_name):
     gc, _ = get_google_clients()
@@ -57,7 +58,10 @@ def extract_drive_ids(cell_value):
         match = re.search(r"(?:id=|/d/)([a-zA-Z0-9_-]{25,})", link)
         if match:
             file_ids.append((match.group(1), link))
+        elif link.startswith("http"):
+            file_ids.append((link, link))
     return file_ids
+
 def find_col(df, keywords):
     for col in df.columns:
         if any(k.lower() in col.lower() for k in keywords):
@@ -116,7 +120,8 @@ with tab1:
                 if p_media and pd.notna(row[p_media]):
                     media_items = extract_drive_ids(str(row[p_media]))
                     if media_items:
-                        img_urls = [f"https://{gdrive_host}/thumbnail?id={fid}&sz=w1000" for fid, _ in media_items]
+                        img_urls = [fid if fid.startswith("http") else f"https://{gdrive_host}/thumbnail?id={fid}&sz=w1000" for fid, _ in media_items]
+
                         cols = st.columns(min(len(img_urls), 3))
                         for idx, img_url in enumerate(img_urls):
                             with cols[idx % 3]:
