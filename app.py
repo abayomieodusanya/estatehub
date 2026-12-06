@@ -35,6 +35,14 @@ def upload_file_to_drive(drive_service, uploaded_file, folder_id):
     return f"https://{gdrive_host}/open?id={file_id}"
 @st.cache_data(ttl=20)
 def load_data(tab_name):
+    gc, _ = get_google_clients()
+    if gc:
+      ws=gc.open_by_key(SHEET_ID).worksheet(tab_name)
+      rows = ws.get_all_values()
+      if not rows:
+        return pd.DataFrame()
+      headers = [c.strip() for c in rows[0]]
+      return pd.DataFrame(rows[1:], columns=headers)
     sheet_host = "docs.google" + ".com"
     url = f"https://{sheet_host}/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={tab_name}"
     df = pd.read_csv(url)
